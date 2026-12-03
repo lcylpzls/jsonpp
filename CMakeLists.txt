@@ -25,6 +25,11 @@ set_target_properties(jsonpp PROPERTIES
   C_STANDARD 99
   OUTPUT_NAME jsonpp)
 
+if(MSVC)
+  # 公开头文件含中文注释（UTF-8 无 BOM），下游也必须按 UTF-8 解析。
+  target_compile_options(jsonpp INTERFACE /utf-8)
+endif()
+
 option(JSONPP_BUILD_DEMO "构建示例与自检程序" ON)
 if(JSONPP_BUILD_DEMO)
   add_executable(jsonpp_demo main.cc)

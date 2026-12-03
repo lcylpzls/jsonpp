@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -27,7 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Linux：GCC / Clang，Ninja + Release
       - name: 配置（Linux）
         if: runner.os == 'Linux'
         run: |
@@ -36,10 +34,10 @@ jobs:
             -DCMAKE_C_COMPILER=${{ matrix.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
 
-      # Windows：MSVC，用默认的 Visual Studio 生成器
+      # Windows：显式指定生成器，避免 CMake 4 默认选 Ninja 与 -A 冲突
       - name: 配置（Windows）
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 
       - name: 构建（Linux）
         if: runner.os == 'Linux'
@@ -58,26 +56,41 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: build
         run: ctest -C Release --output-on-failure
-
   install-check:
-    name: 安装与消费验证
-    runs-on: ubuntu-latest
+    name: 安装与消费验证（${{ matrix.os }}）
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
     steps:
       - uses: actions/checkout@v7
 
-      - name: 构建并安装到临时前缀
+      - name: 构建并安装（Linux）
+        if: runner.os == 'Linux'
         run: |
-          cmake -S . -B build -G Ninja \
+          cmake -S . -B build-inst -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DJSONPP_BUILD_DEMO=OFF \
             -DCMAKE_INSTALL_PREFIX=$PWD/_prefix
-          cmake --build build
-          cmake --install build
+          cmake --build build-inst
+          cmake --install build-inst
 
-      - name: 用 find_package 消费
+      - name: 构建并安装（Windows）
+        if: runner.os == 'Windows'
         run: |
-          mkdir -p _consumer && cd _consumer
-          cat > CMakeLists.txt <<'EOF'
+          cmake -S . -B build-inst -G "Visual Studio 17 2022" -A x64 `
+            -DJSONPP_BUILD_DEMO=OFF `
+            -DCMAKE_INSTALL_PREFIX="$pwd/_prefix"
+          cmake --build build-inst --config Release
+          cmake --install build-inst --config Release
+
+      - name: 生成消费工程
+        shell: bash
+        run: |
+          mkdir -p _consumer
+          cat > _consumer/CMakeLists.txt <<'EOF'
           cmake_minimum_required(VERSION 3.28)
           project(consumer LANGUAGES CXX)
           set(CMAKE_CXX_STANDARD 23)
@@ -85,20 +98,32 @@ jobs:
           add_executable(consumer main.cc)
           target_link_libraries(consumer PRIVATE jsonpp::jsonpp)
           EOF
-          cat > main.cc <<'EOF'
+          cat > _consumer/main.cc <<'EOF'
           #include <cstdio>
-          #include <string>
           #include "jsonpp.hh"
           int main() {
             auto doc = jsonpp::Parse(R"({"k":1})");
-            if (!doc) return 1;
-            std::printf("%lld\n",
-                        static_cast<long long>(doc->Root()["k"].AsInt()));
-            return doc->Root()["k"].AsInt() == 1 ? 0 : 1;
+            if (!doc) return 2;
+            const long long v =
+                static_cast<long long>(doc->Root()["k"].AsInt());
+            std::printf("v=%lld\n", v);
+            return v == 1 ? 0 : 1;
           }
           EOF
-          cmake -S . -B build -G Ninja \
+
+      - name: 构建并运行消费工程（Linux）
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S _consumer -B _consumer/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH=$PWD/../_prefix
-          cmake --build build
-          ./build/consumer
+            -DCMAKE_PREFIX_PATH=$PWD/_prefix
+          cmake --build _consumer/build
+          ./_consumer/build/consumer
+
+      - name: 构建并运行消费工程（Windows）
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S _consumer -B _consumer/build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$pwd/_prefix"
+          cmake --build _consumer/build --config Release
+          ./_consumer/build/Release/consumer.exe
