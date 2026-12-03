@@ -1,5 +1,7 @@
 # json++
 
+[![CI](https://github.com/lcylpzls/jsonpp/actions/workflows/ci.yml/badge.svg)](https://github.com/lcylpzls/jsonpp/actions/workflows/ci.yml)
+
 基于 [yyjson](https://github.com/ibireme/yyjson) 的 C++ 封装：**只做封装，不重写**。
 
 - `src/yyjson.c` / `src/yyjson.h`：**上游原版，逐字节未改动**（SHA256 与上游一致）
@@ -80,23 +82,51 @@ for (auto entry : root.AsObject()) {
 
 ## 编译方式
 
-必须是**两步**：`yyjson.c` 按 C 编译，其余按 C++ 编译。
+### CMake（推荐）
 
-### GCC（Linux、MinGW）
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+CMake 会自动把 `yyjson.c` 交给 C 编译器、其余交给 C++ 编译器，
+并生成静态库 `jsonpp` 与示例程序 `jsonpp_demo`（`-DJSONPP_BUILD_DEMO=OFF` 可关闭示例）。
+
+安装到指定前缀后，下游可以直接 `find_package`：
+
+```sh
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/path/to/prefix -DJSONPP_BUILD_DEMO=OFF
+cmake --build build
+cmake --install build
+```
+
+```cmake
+find_package(jsonpp REQUIRED)
+target_link_libraries(app PRIVATE jsonpp::jsonpp)
+```
+
+作为子目录使用时也可以直接 `add_subdirectory(jsonpp)` 后链接 `jsonpp::jsonpp`。
+
+### 手工两步编译
+
+不用 CMake 时必须是**两步**：`yyjson.c` 按 C 编译，其余按 C++ 编译。
+
+#### GCC（Linux、MinGW）
 
 ```sh
 gcc -O2 -c src/yyjson.c -o yyjson.o
 g++ -std=c++20 -O2 -I src main.cc yyjson.o -o jsonpp_demo
 ```
 
-### Clang
+#### Clang
 
 ```sh
 clang -O2 -c src/yyjson.c -o yyjson.o
 clang++ -std=c++20 -O2 -I src main.cc yyjson.o -o jsonpp_demo
 ```
 
-### MSVC
+#### MSVC
 
 ```bat
 cl /nologo /utf-8 /O2 /c src\yyjson.c /Foyyjson.obj
@@ -105,7 +135,7 @@ cl /nologo /utf-8 /std:c++20 /EHsc /O2 /I src main.cc yyjson.obj /Fe:jsonpp_demo
 
 > `yyjson.c` 含中文注释，MSVC 必须加 `/utf-8`，否则会按本地代码页解析而报错。
 
-### 为什么不能真的写一行
+#### 为什么不能真的写一行
 
 `g++ main.cc src/yyjson.c` 也能编过，但 `g++` 驱动会把 `.c` **当作 C++ 编译**；
 Clang 对此会给出 deprecated 警告，且 `-std=c++20` 与 C 文件冲突时报错。

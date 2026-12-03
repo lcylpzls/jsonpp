@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+          - name: linux-clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+          - name: windows-msvc
+            os: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Linux：GCC / Clang，Ninja + Release
+      - name: 配置（Linux）
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+
+      # Windows：MSVC，用默认的 Visual Studio 生成器
+      - name: 配置（Windows）
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -A x64
+
+      - name: 构建（Linux）
+        if: runner.os == 'Linux'
+        run: cmake --build build
+
+      - name: 构建（Windows）
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release
+
+      - name: 测试（Linux）
+        if: runner.os == 'Linux'
+        working-directory: build
+        run: ctest --output-on-failure
+
+      - name: 测试（Windows）
+        if: runner.os == 'Windows'
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+  install-check:
+    name: 安装与消费验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 构建并安装到临时前缀
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DJSONPP_BUILD_DEMO=OFF \
+            -DCMAKE_INSTALL_PREFIX=$PWD/_prefix
+          cmake --build build
+          cmake --install build
+
+      - name: 用 find_package 消费
+        run: |
+          mkdir -p _consumer && cd _consumer
+          cat > CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.28)
+          project(consumer LANGUAGES CXX)
+          set(CMAKE_CXX_STANDARD 23)
+          find_package(jsonpp REQUIRED)
+          add_executable(consumer main.cc)
+          target_link_libraries(consumer PRIVATE jsonpp::jsonpp)
+          EOF
+          cat > main.cc <<'EOF'
+          #include <cstdio>
+          #include <string>
+          #include "jsonpp.hh"
+          int main() {
+            auto doc = jsonpp::Parse(R"({"k":1})");
+            if (!doc) return 1;
+            std::printf("%lld\n",
+                        static_cast<long long>(doc->Root()["k"].AsInt()));
+            return doc->Root()["k"].AsInt() == 1 ? 0 : 1;
+          }
+          EOF
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=$PWD/../_prefix
+          cmake --build build
+          ./build/consumer
