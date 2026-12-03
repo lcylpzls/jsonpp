@@ -597,7 +597,10 @@ class MutDocument {
     return MutValue(yyjson_mut_real(doc_, v));
   }
   [[nodiscard]] MutValue String(std::string_view s) {
-    return MutValue(yyjson_mut_strncpy(doc_, s.data(), s.size()));
+    // 空 string_view 的 data() 可能是 nullptr，yyjson 会据此判为非法输入；
+    // 空串是合法 JSON 值，这里显式给一个非空指针。
+    const char* data = s.empty() ? "" : s.data();
+    return MutValue(yyjson_mut_strncpy(doc_, data, s.size()));
   }
   [[nodiscard]] MutValue Object() { return MutValue(yyjson_mut_obj(doc_)); }
   [[nodiscard]] MutValue Array() { return MutValue(yyjson_mut_arr(doc_)); }
