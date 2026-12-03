@@ -3,7 +3,7 @@ MIT License
 Copyright (c) 2020 YaoYuan <ibireme@gmail.com>
   —— 适用于 src/yyjson.c 与 src/yyjson.h（上游 yyjson 项目）
 
-Copyright (c) 2026 json++ contributors
+Copyright (c) 2026 lcylpzls
   —— 适用于 src/jsonpp.hh 与 main.cc（本项目新增的 C++ 封装）
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
