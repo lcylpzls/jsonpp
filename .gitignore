@@ -1,0 +1,22 @@
+# 构建产物
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.a
+*.pdb
+*.ilk
+*.exp
+
+# 构建目录
+build/
+out/
+.vs/
+.vscode/
+
+# 编辑器与系统文件
+*.swp
+*.user
+.DS_Store
+Thumbs.db
