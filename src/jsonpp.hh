@@ -280,7 +280,14 @@ inline Expected<Document, ReadError> Parse(
 }
 
 /// 就地解析：字符串直接指向输入缓冲区，不复制。
-/// 契约：解析后缓冲区内容会被改写，且必须比文档活得久。
+///
+/// 契约（来自 yyjson 的硬性要求）：
+///   1. `json` 之后必须还有至少 `YYJSON_PADDING_SIZE`（4）字节的**可写**空间，
+///      解析器会越过 `json.size()` 读写这段填充；只给它恰好大小的缓冲区是越界。
+///   2. 解析后缓冲区内容会被改写，且必须比返回的文档活得久。
+///
+/// 无法自行补填充的场景请改用 `ParseInSitu(std::string&)` 重载，
+/// 它会在解析前补足填充、解析后恢复原长度。
 inline Expected<Document, ReadError> ParseInSitu(std::span<char> json,
                                                       ReadFlag flags,
                                                       const yyjson_alc* alc) {
@@ -297,6 +304,20 @@ inline Expected<Document, ReadError> ParseInSitu(std::span<char> json,
 inline Expected<Document, ReadError> ParseInSitu(
     std::span<char> json, ReadFlag flags = YYJSON_READ_NOFLAG) {
   return ParseInSitu(json, flags, nullptr);
+}
+
+/// 就地解析 `std::string`：自动补足 yyjson 要求的尾部填充。
+/// 解析后字符串内容已被改写（字符串字面量位置变成 '\0'），长度恢复原值；
+/// 返回的文档内部指针指向该字符串的缓冲区，因此字符串必须比文档活得久，
+/// 期间不得再修改它。
+inline Expected<Document, ReadError> ParseInSitu(
+    std::string& json, ReadFlag flags = YYJSON_READ_NOFLAG) {
+  const std::size_t original_size = json.size();
+  json.resize(original_size + YYJSON_PADDING_SIZE, '\0');
+  auto result = ParseInSitu(
+      std::span<char>(json.data(), original_size), flags, nullptr);
+  json.resize(original_size);
+  return result;
 }
 
 /// 只读数组视图：支持范围 for、下标与长度查询。

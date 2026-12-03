@@ -7,6 +7,7 @@
 - `src/yyjson.c` / `src/yyjson.h`：**上游原版，逐字节未改动**（SHA256 与上游一致）
 - `src/jsonpp.hh`：新增的 C++ 封装，约 780 行单头文件
 - `main.cc`：示例与自检程序
+- `tests/`：GoogleTest 单元测试（5 个套件、54 个用例）
 
 ## 封装提供了什么
 
@@ -79,6 +80,25 @@ for (auto entry : root.AsObject()) {
   // entry.key 是 std::string_view，entry.val 是 Value
 }
 ```
+
+## 测试
+
+测试针对**我们自己的封装代码**（类型判定、取值、视图遍历、键生命周期、
+指针与补丁、容器互操作、序列化往返），不重复验证 yyjson 的解析算法。
+
+| 套件 | 覆盖内容 |
+| --- | --- |
+| `parse_test` | 合法/非法输入、错误位置、Unicode 转义、就地解析的填充契约 |
+| `value_test` | 类型判定、取值、缺键与越界、数组/对象遍历、相等比较 |
+| `mutable_test` | 构建文档、嵌套、空串、200 个动态键的生命周期、移动语义 |
+| `pointer_patch_test` | JSON Pointer 读写、RFC 6902 补丁、RFC 7386 合并补丁 |
+| `interop_test` | `ReadAs` / `ToVector` / `ToMap` / `ToOptional`、格式化、往返一致 |
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+CI 另外跑 ASan + UBSan（Clang，Linux）；`-DJSONPP_BUILD_TESTS=OFF` 可关闭测试构建。
 
 ## 编译方式
 
